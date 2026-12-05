@@ -19,6 +19,10 @@ const envSchema = z.object({
   GEMINI_EMBEDDING_MODEL: z.string().default('gemini-embedding-001'),
   // Must match MemoryItem.embedding's vector() width in prisma/schema.prisma.
   GEMINI_EMBEDDING_DIM: z.coerce.number().default(1536),
+  // Allowed browser origins, comma-separated. A single origin stays valid, so a
+  // deployment can serve several domains at once during a migration, e.g.
+  // "https://hagid.app,https://www.hagid.app,https://lifeos.botandev.com".
+  // Read it through `corsOrigins` below rather than splitting at each call site.
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
@@ -37,3 +41,12 @@ const envSchema = z.object({
 })
 
 export const env = envSchema.parse(process.env)
+
+/**
+ * CORS_ORIGIN parsed into an allowlist. Every entry is matched exactly against
+ * the request's Origin header, so values carry the scheme and no trailing slash
+ * ("https://hagid.app", not "hagid.app" or "https://hagid.app/").
+ */
+export const corsOrigins = env.CORS_ORIGIN.split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean)

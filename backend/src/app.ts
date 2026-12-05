@@ -4,7 +4,7 @@ import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import { pinoHttp } from 'pino-http'
 
-import { env } from './config/env.js'
+import { env, corsOrigins } from './config/env.js'
 import { logger } from './config/logger.js'
 import { healthRouter } from './routes/health.js'
 import { authRouter } from './routes/auth.js'
@@ -40,6 +40,15 @@ import { startReminderScheduler } from './services/reminderScheduler.js'
 
 export const app = express()
 
+// Exactly one proxy hop (Traefik, managed by Coolify) sits in front of this app.
+// Without this, Express reads the socket address instead of X-Forwarded-For, so
+// every request appears to come from the Docker gateway: the rate limiter below
+// becomes one shared bucket for the whole user base, one person's failed logins
+// lock out everyone else, and pino records the wrong client IP.
+// Keep this as 1. `true` trusts the entire X-Forwarded-For chain, which lets any
+// client spoof its own address and turns a broken limiter into a bypassable one.
+app.set('trust proxy', 1)
+
 app.use(
   pinoHttp({
     logger,
@@ -49,7 +58,26 @@ app.use(
   }),
 )
 app.use(helmet())
-app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }))
+// `credentials: true` means the response must echo one specific origin — the
+// wildcard is not allowed alongside credentials — so each Origin is checked
+// against the allowlist instead of being passed straight to the cors package.
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Same-origin requests and non-browser clients (curl, container health
+      // checks) send no Origin header at all; those are never CORS-restricted.
+      if (!origin || corsOrigins.includes(origin)) {
+        return callback(null, true)
+      }
+      // Answer without the CORS headers rather than throwing: the browser blocks
+      // the response either way, and throwing would surface as a 500 that looks
+      // like a server fault instead of a configuration mismatch.
+      logger.warn({ origin, allowed: corsOrigins }, 'Blocked CORS origin')
+      return callback(null, false)
+    },
+    credentials: true,
+  }),
+)
 app.use(express.json())
 app.use(
   rateLimit({
