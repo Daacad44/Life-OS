@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit'
 import { pinoHttp } from 'pino-http'
 
 import { env, corsOrigins } from './config/env.js'
+import { createCorsOptions, hasDeployableOrigin } from './config/cors.js'
 import { logger } from './config/logger.js'
 import { healthRouter } from './routes/health.js'
 import { authRouter } from './routes/auth.js'
@@ -58,26 +59,7 @@ app.use(
   }),
 )
 app.use(helmet())
-// `credentials: true` means the response must echo one specific origin — the
-// wildcard is not allowed alongside credentials — so each Origin is checked
-// against the allowlist instead of being passed straight to the cors package.
-app.use(
-  cors({
-    origin(origin, callback) {
-      // Same-origin requests and non-browser clients (curl, container health
-      // checks) send no Origin header at all; those are never CORS-restricted.
-      if (!origin || corsOrigins.includes(origin)) {
-        return callback(null, true)
-      }
-      // Answer without the CORS headers rather than throwing: the browser blocks
-      // the response either way, and throwing would surface as a 500 that looks
-      // like a server fault instead of a configuration mismatch.
-      logger.warn({ origin, allowed: corsOrigins }, 'Blocked CORS origin')
-      return callback(null, false)
-    },
-    credentials: true,
-  }),
-)
+app.use(cors(createCorsOptions()))
 app.use(express.json())
 app.use(
   rateLimit({
@@ -140,6 +122,27 @@ if (process.env.NODE_ENV !== 'test') {
     }
     logger.warn('GEMINI_API_KEY is not set — AI features will be unavailable')
   }
+
+  // Log the effective allowlist on every boot. A CORS mismatch is otherwise
+  // invisible from both ends: the browser reports only a missing header, and
+  // the server says nothing at all about what it was configured to accept.
+  logger.info({ corsOrigins }, 'CORS allowlist loaded')
+
+  // CORS_ORIGIN falls back to the Vite dev server. If that is all the allowlist
+  // holds in production, the variable was never set, and no browser on the real
+  // domain can call this API — the same class of misconfiguration as a missing
+  // AI key above, so fail the same way. A deploy that crash-loops is visible in
+  // seconds; an API that answers every browser with a missing header is not.
+  // A localhost entry alongside a real origin is fine and left alone, since
+  // that is how a local frontend is pointed at a deployed API.
+  if (env.NODE_ENV === 'production' && !hasDeployableOrigin()) {
+    logger.fatal(
+      { corsOrigins },
+      'CORS_ORIGIN holds no deployable origin — set it to the site domain, e.g. https://hagid.app. Refusing to start in production',
+    )
+    process.exit(1)
+  }
+
   app.listen(env.PORT, () => {
     logger.info(`Life OS API listening on http://localhost:${env.PORT}`)
   })
