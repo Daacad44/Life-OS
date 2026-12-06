@@ -41,12 +41,19 @@ app/                    file-based routes (expo-router)
   _layout.tsx           providers + the auth gate that picks the stack
   (auth)/               login, signup
   (tabs)/               today, week, coach, focus
+  menu.tsx              everything the four tabs do not carry
+  tasks goals calendar habits notes
+  reflection review analytics recommendations voice search memory
+  health finance study career
+  business automations achievements community
+  notifications settings upgrade
 src/
   theme/                design tokens — navy and amber, one accent
   ui/                   Screen, Card, Button, Icon, Wordmark…
   lib/api.ts            fetch wrapper around the API's { success, data } envelope
   lib/session.ts        token storage, a no-op on web by design
   lib/datetime.ts       every date formatted in the user's timezone, never UTC
+  ui/QueryBoundary.tsx  loading, failure and emptiness, the same on every screen
   features/auth/        AuthContext
 scripts/make-icons.py   regenerates the app icons from the mark
 ```

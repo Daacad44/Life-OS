@@ -70,6 +70,14 @@ export default function TodayScreen() {
             {user?.name ? `, ${user.name.split(' ')[0]}` : ''}
           </Title>
         </View>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Everything else"
+          onPress={() => router.push('/menu')}
+          style={styles.menuButton}
+        >
+          <Icon name="chevronRight" size={17} />
+        </Pressable>
       </View>
 
       {nextUp ? (
@@ -190,8 +198,23 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
 
-  header: { paddingTop: space.lg, paddingBottom: space.xl },
-  headerText: { gap: space.xs },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingTop: space.lg,
+    paddingBottom: space.xl,
+  },
+  menuButton: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: { flex: 1, minWidth: 0, gap: space.xs },
   date: {
     fontFamily: font.family,
     fontSize: font.size.sm,
