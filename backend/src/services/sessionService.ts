@@ -25,7 +25,26 @@ export async function destroySession(token: string): Promise<void> {
   await redis.del(sessionKey(token))
 }
 
+/**
+ * True when the caller is a native app rather than a browser.
+ *
+ * iOS and Android have no cookie jar, so the Expo client sends this header and
+ * carries the session as a bearer credential instead. The browser never sends
+ * it, which is what keeps the web session in an httpOnly cookie that page
+ * scripts cannot read.
+ */
+export function isNativeClient(req: Request): boolean {
+  return req.headers['x-client'] === 'native'
+}
+
 export function readSessionToken(req: Request): string | undefined {
+  // Bearer first: a native client sends the same opaque session token here,
+  // because it has nowhere to put a cookie.
+  const authorization = req.headers.authorization
+  if (authorization?.startsWith('Bearer ')) {
+    return authorization.slice('Bearer '.length).trim() || undefined
+  }
+
   const cookies = parse(req.headers.cookie ?? '')
   return cookies[SESSION_COOKIE_NAME]
 }
